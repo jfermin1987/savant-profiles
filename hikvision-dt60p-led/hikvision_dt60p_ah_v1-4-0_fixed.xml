@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component manufacturer="Hikvision" model="DS-DT60P LED Controller" rpm_xml_version="1.1" minimum_component_engine_version="0.0" xsi:noNamespaceSchemaLocation="racepoint_component_profile.xsd" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" alias="Hikvision DS-DT60P LED Controller — AV Input Switch + Analog Audio" device_class="HD_monitor">
+    <notes>
+Hikvision DS-DT60P LED Controller — Automatic Homes / HADOM SRL
+Version: 1.4.0
+
+IMPORTANT:
+• Inputs must be selected through the Savant Media Service, not by clicking the physical HDMI port.
+• The bridge target is the Pro Host/RPM at 192.168.1.227:8095.
+• HDMI 1 maps to the Apple TV program; HDMI 2 maps to the Fire TV program.
+• The analog output is declared as RCA stereo so Blueprint exposes a valid StandardWire stereo output.
+
+PHYSICAL AUDIO LIMIT:
+This profile only describes the electrical signal correctly. A Sonos Arc itself has no analog line-level input.
+The DT60P analog output therefore needs a physical analog-capable Sonos endpoint (for example Sonos Port/Amp)
+or an external analog-to-HDMI/eARC solution before it can reach an Arc.
+    </notes>
+
+    <component_properties>
+        <always_repeat_input_selection>true</always_repeat_input_selection>
+    </component_properties>
+
+    <control_interfaces preferred="ip">
+        <ip name_on_component="LAN" port="8095" response_time_length_ms="5000" protocol="http">
+            <http_header name="Content-Type">application/json</http_header>
+            <http_header name="Accept">application/json</http_header>
+        </ip>
+    </control_interfaces>
+
+    <media_interfaces>
+        <input name_on_component="HDMI IN 1">
+            <combined_media>
+                <audio_media type="hdmi_audio"></audio_media>
+                <video_media type="hdmi"></video_media>
+            </combined_media>
+            <resource resource_type="AV_AMPLIFIER_FUNCTION"></resource>
+            <resource resource_type="AV_MONITOR_SINK"></resource>
+            <resource resource_type="AV_STEREOSPEAKERS_SINK"></resource>
+            <resource resource_type="AV_VOLUMECONTROL_FUNCTION"></resource>
+        </input>
+
+        <input name_on_component="HDMI IN 2">
+            <combined_media>
+                <audio_media type="hdmi_audio"></audio_media>
+                <video_media type="hdmi"></video_media>
+            </combined_media>
+            <resource resource_type="AV_AMPLIFIER_FUNCTION"></resource>
+            <resource resource_type="AV_MONITOR_SINK"></resource>
+            <resource resource_type="AV_STEREOSPEAKERS_SINK"></resource>
+            <resource resource_type="AV_VOLUMECONTROL_FUNCTION"></resource>
+        </input>
+
+        <output name_on_component="ANALOG AUDIO OUT">
+            <audio_media type="rca_stereo"></audio_media>
+        </output>
+
+        <data name_on_component="LAN">
+            <combined_media>
+                <data_media type="ethernet"></data_media>
+                <control port="8095"></control>
+            </combined_media>
+        </data>
+    </media_interfaces>
+
+    <state_variable_list>
+        <state_variable name="Power_current_power_HD Monitor" state_center_binding="CurrentPowerStatus" state_center_type="string" owning_logical_component="HD Monitor">OFF</state_variable>
+    </state_variable_list>
+
+    <logical_component logical_component_name="HD Monitor">
+        <implementation>
+            <input name_on_component="HDMI IN 1">
+                <action_to_select name="SelectInputHDMI IN 1"></action_to_select>
+            </input>
+            <output name_on_component="ANALOG AUDIO OUT"></output>
+        </implementation>
+        <implementation>
+            <input name_on_component="HDMI IN 2">
+                <action_to_select name="SelectInputHDMI IN 2"></action_to_select>
+            </input>
+            <output name_on_component="ANALOG AUDIO OUT"></output>
+        </implementation>
+
+        <universal_component_actions>
+            <action name="PowerOn">
+                <execute_on_state_variable_condition name="Power_current_power_HD Monitor" test_condition="not_equal">ON</execute_on_state_variable_condition>
+                <update_state_variable name="Power_current_power_HD Monitor" update_type="set" update_source="constant">ON</update_state_variable>
+                <command_interface interface="ip">
+                    <command response_required="yes" response_read_timeout_ms="5000">
+                        <command_string type="character" http_request_type="POST">screen/on</command_string>
+                        <delay ms_delay="1200"></delay>
+                    </command>
+                </command_interface>
+            </action>
+
+            <action name="PowerOff">
+                <execute_on_state_variable_condition name="Power_current_power_HD Monitor" test_condition="not_equal">OFF</execute_on_state_variable_condition>
+                <update_state_variable name="Power_current_power_HD Monitor" update_type="set" update_source="constant">OFF</update_state_variable>
+                <command_interface interface="ip">
+                    <command response_required="yes" response_read_timeout_ms="5000">
+                        <command_string type="character" http_request_type="POST">screen/off</command_string>
+                        <delay ms_delay="500"></delay>
+                    </command>
+                </command_interface>
+            </action>
+        </universal_component_actions>
+
+        <custom_component_actions>
+            <action name="SelectInputHDMI IN 1">
+                <command_interface interface="ip">
+                    <command response_required="yes" response_read_timeout_ms="5000">
+                        <command_string type="character" http_request_type="POST">program/release/appletv</command_string>
+                        <delay ms_delay="800"></delay>
+                    </command>
+                </command_interface>
+            </action>
+
+            <action name="SelectInputHDMI IN 2">
+                <command_interface interface="ip">
+                    <command response_required="yes" response_read_timeout_ms="5000">
+                        <command_string type="character" http_request_type="POST">program/release/firestick</command_string>
+                        <delay ms_delay="800"></delay>
+                    </command>
+                </command_interface>
+            </action>
+
+            <action name="SetBrightness">
+                <action_argument name="Value" note="Brightness level, integer 0 through 100"></action_argument>
+                <command_interface interface="ip">
+                    <command response_required="yes" response_read_timeout_ms="5000">
+                        <command_string type="character" http_request_type="POST">screen/brightness/</command_string>
+                        <parameter_list>
+                            <parameter parameter_data_type="character" action_argument="Value"></parameter>
+                        </parameter_list>
+                    </command>
+                </command_interface>
+            </action>
+
+            <action name="Shutdown">
+                <command_interface interface="ip">
+                    <command response_required="yes" response_read_timeout_ms="5000">
+                        <command_string type="character" http_request_type="POST">system/shutdown</command_string>
+                    </command>
+                </command_interface>
+            </action>
+
+            <action name="Reboot">
+                <command_interface interface="ip">
+                    <command response_required="yes" response_read_timeout_ms="5000">
+                        <command_string type="character" http_request_type="POST">system/reboot</command_string>
+                    </command>
+                </command_interface>
+            </action>
+        </custom_component_actions>
+    </logical_component>
+</component>

@@ -1,0 +1,435 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<component xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" manufacturer="Shelly" model="AH2PMGen4DigestBridge" rpm_xml_version="1.5" minimum_component_engine_version="10.5" device_class="Lighting_controller" xsi:noNamespaceSchemaLocation="racepoint_component_profile.xsd">
+  <notes>Shelly 2PM Gen4 in switch mode: two independent light outputs (Address1 0 and 1).
+Requires m2_script-bridge v2 on the same Savant Host (macOS or Linux) and /usr/bin/ruby.
+Set the Blueprint Ethernet wire to 127.0.0.1 (the script bridge listens locally on TCP 25768).
+Expected filename on Host: shelly_ah2pmgen4digestbridge.xml. The model has no spaces for the M2 launcher.
+Set ShellyIP and ShellyPassword in this component's State Variables (username is admin).
+Shelly stays password protected; the embedded Ruby bridge performs HTTP Digest SHA-256.
+Feedback polls both outputs every 15 seconds and after a successful command.
+ShadeUp/Down map to switch on/off only: no position control.
+Savant State Variables and RPM Terminal can expose credentials to authorized installers.</notes>
+  <control_interfaces preferred="ip">
+    <ip name_on_component="Ethernet" response_time_length_ms="1000" port="25768" protocol="tcp">
+      <send_postfix type="hex">0D</send_postfix>
+      <receive_end_condition test_condition="data" type="hex">0D</receive_end_condition>
+      <receive_end_condition test_condition="data" type="hex">0A</receive_end_condition>
+    </ip>
+  </control_interfaces>
+  <media_interfaces>
+    <data name_on_component="Ethernet">
+      <combined_media>
+        <data_media type="ethernet"/>
+        <control port="25768"/>
+      </combined_media>
+    </data>
+    <internal name_on_component="LightingController">
+      <environmental_media/>
+      <resource resource_type="ENV_LIGHTINGCONTROLLER_SOURCE"/>
+      <resource resource_type="ENV_SHADECONTROLLER_SOURCE"/>
+    </internal>
+  </media_interfaces>
+  <state_variable_list>
+    <state_variable name="ID" state_center_type="string" owning_logical_component="Light Controller"/>
+    <state_variable name="BridgeReady" state_center_type="boolean" state_center_binding="BridgeReady" owning_logical_component="Light Controller"/>
+    <state_variable name="ShellyIP" state_center_type="string" state_center_binding="ShellyIP" owning_logical_component="Light Controller" user_editable="yes" note="Shelly IPv4 on the LAN, e.g. 192.168.1.177"/>
+    <state_variable name="ShellyPassword" state_center_type="string" state_center_binding="ShellyPassword" owning_logical_component="Light Controller" user_editable="yes" note="Shelly device login password; username is always admin"/>
+    <state_variable name="BridgeStatus" state_center_type="string" state_center_binding="BridgeStatus" owning_logical_component="Light Controller"/>
+    <state_variable name="BridgeError" state_center_type="string" state_center_binding="BridgeError" owning_logical_component="Light Controller"/>
+  </state_variable_list>
+  <logical_component logical_component_name="Light Controller">
+    <implementation>
+      <internal name_on_component="LightingController"/>
+      <data name_on_component="Ethernet"/>
+    </implementation>
+    <status_messages>
+      <status_message name="BridgeStarted">
+        <constant type="character">READY|</constant>
+        <data terminator_type="end_of_data">
+          <update state="BridgeStatus" type="string"/>
+        </data>
+        <run_elements>
+          <actions>
+            <action name="ConfigureShelly">
+              <command_interface interface="ip">
+                <command response_required="no">
+                  <command_string type="character">AUTH|</command_string>
+                  <parameter_list>
+                    <parameter parameter_data_type="character" state_variable="ShellyIP"/>
+                    <parameter parameter_data_type="character">|</parameter>
+                    <parameter parameter_data_type="character" state_variable="ShellyPassword"/>
+                  </parameter_list>
+                  <delay ms_delay="150"/>
+                </command>
+              </command_interface>
+            </action>
+          </actions>
+        </run_elements>
+      </status_message>
+      <status_message name="ShellyAuthenticated">
+        <constant type="character">AUTH_OK|</constant>
+        <data terminator_type="end_of_data">
+          <update state="BridgeReady" type="boolean"/>
+        </data>
+      </status_message>
+      <status_message name="ShellyError">
+        <constant type="character">ERROR|</constant>
+        <data terminator_type="end_of_data">
+          <update state="BridgeError" type="string"/>
+        </data>
+      </status_message>
+      <status_message name="SwitchState">
+        <constant type="character">S|</constant>
+        <data terminator="|" terminator_type="character">
+          <update state="ID" type="string"/>
+        </data>
+        <data terminator_type="end_of_data">
+          <update state="IsRelayOn" type="boolean"/>
+        </data>
+        <append_data_to_state_names state="ID"/>
+      </status_message>
+    </status_messages>
+    <resource_component_actions resource_type="ENV_LIGHTINGCONTROLLER_SOURCE">
+      <action name="SwitchOn">
+        <action_argument name="Address1" note="Id of the Switch"/>
+        <action_argument name="Address2" note="not used"/>
+        <action_argument name="Address3" note="not used"/>
+        <action_argument name="Address4" note="not used"/>
+        <action_argument name="Address5" note="not used"/>
+        <action_argument name="Address6" note="not used"/>
+        <execute_on_state_variable_condition name="BridgeReady" test_condition="equal">1</execute_on_state_variable_condition>
+        <command_interface interface="ip">
+          <command response_required="no">
+            <command_string type="character">SET|</command_string>
+            <parameter_list>
+              <parameter parameter_data_type="character" action_argument="Address1"/>
+              <parameter parameter_data_type="character">|</parameter>
+              <parameter parameter_data_type="character">on</parameter>
+            </parameter_list>
+            <delay ms_delay="100"/>
+          </command>
+        </command_interface>
+      </action>
+      <action name="SwitchOff">
+        <action_argument name="Address1" note="Id of the Switch"/>
+        <action_argument name="Address2" note="not used"/>
+        <action_argument name="Address3" note="not used"/>
+        <action_argument name="Address4" note="not used"/>
+        <action_argument name="Address5" note="not used"/>
+        <action_argument name="Address6" note="not used"/>
+        <execute_on_state_variable_condition name="BridgeReady" test_condition="equal">1</execute_on_state_variable_condition>
+        <command_interface interface="ip">
+          <command response_required="no">
+            <command_string type="character">SET|</command_string>
+            <parameter_list>
+              <parameter parameter_data_type="character" action_argument="Address1"/>
+              <parameter parameter_data_type="character">|</parameter>
+              <parameter parameter_data_type="character">off</parameter>
+            </parameter_list>
+            <delay ms_delay="100"/>
+          </command>
+        </command_interface>
+      </action>
+      <entity name="Switch" address_components="1">
+        <toggle_button_representation>
+          <release_action name="SwitchOn"/>
+          <toggle_release_action name="SwitchOff"/>
+          <osd_press_action name="SwitchOn"/>
+          <osd_hold_action name="SwitchOff"/>
+          <toggleOnUsingState name="IsRelayOn">
+            <unique_identifier name="Id of the Switch" address_component="1"/>
+          </toggleOnUsingState>
+        </toggle_button_representation>
+      </entity>
+    </resource_component_actions>
+    <resource_component_actions resource_type="ENV_SHADECONTROLLER_SOURCE">
+      <action name="ShadeUp">
+        <action_argument name="Address1" note="Id of the Switch"/>
+        <action_argument name="Address2" note="not used"/>
+        <action_argument name="Address3" note="not used"/>
+        <action_argument name="Address4" note="not used"/>
+        <action_argument name="Address5" note="not used"/>
+        <action_argument name="Address6" note="not used"/>
+        <execute_on_state_variable_condition name="BridgeReady" test_condition="equal">1</execute_on_state_variable_condition>
+        <command_interface interface="ip">
+          <command response_required="no">
+            <command_string type="character">SET|</command_string>
+            <parameter_list>
+              <parameter parameter_data_type="character" action_argument="Address1"/>
+              <parameter parameter_data_type="character">|</parameter>
+              <parameter parameter_data_type="character">on</parameter>
+            </parameter_list>
+            <delay ms_delay="100"/>
+          </command>
+        </command_interface>
+      </action>
+      <action name="ShadeDown">
+        <action_argument name="Address1" note="Id of the Switch"/>
+        <action_argument name="Address2" note="not used"/>
+        <action_argument name="Address3" note="not used"/>
+        <action_argument name="Address4" note="not used"/>
+        <action_argument name="Address5" note="not used"/>
+        <action_argument name="Address6" note="not used"/>
+        <execute_on_state_variable_condition name="BridgeReady" test_condition="equal">1</execute_on_state_variable_condition>
+        <command_interface interface="ip">
+          <command response_required="no">
+            <command_string type="character">SET|</command_string>
+            <parameter_list>
+              <parameter parameter_data_type="character" action_argument="Address1"/>
+              <parameter parameter_data_type="character">|</parameter>
+              <parameter parameter_data_type="character">off</parameter>
+            </parameter_list>
+            <delay ms_delay="100"/>
+          </command>
+        </command_interface>
+      </action>
+      <entity name="Shade" address_components="1">
+        <group_representation>
+          <push_button_representation>
+            <release_action name="ShadeUp"/>
+            <osd_press_action name="ShadeUp"/>
+          </push_button_representation>
+          <push_button_representation>
+            <release_action name="ShadeDown"/>
+            <osd_press_action name="ShadeDown"/>
+          </push_button_representation>
+        </group_representation>
+      </entity>
+    </resource_component_actions>
+    <custom_component_actions>
+      <action name="Start">
+        <update_state_variable name="BridgeReady" update_type="set" update_source="constant">0</update_state_variable>
+        <command_interface interface="ip">
+          <command response_required="no" response_time_length_ms="250">
+            <command_string type="character">cmd:run_script&amp;prg:ruby&amp;file:shelly_ah2pmgen4digestbridge.xml</command_string>
+            <delay ms_delay="250"/>
+          </command>
+        </command_interface>
+        <execute_on_schedule period_ms="0" send_on_reconnect="true"/>
+      </action>
+      <action name="RelayOn">
+        <action_argument name="IDNumber" note="0 or 1"/>
+        <execute_on_state_variable_condition name="BridgeReady" test_condition="equal">1</execute_on_state_variable_condition>
+        <command_interface interface="ip">
+          <command response_required="no">
+            <command_string type="character">SET|</command_string>
+            <parameter_list>
+              <parameter parameter_data_type="character" action_argument="IDNumber"/>
+              <parameter parameter_data_type="character">|</parameter>
+              <parameter parameter_data_type="character">on</parameter>
+            </parameter_list>
+            <delay ms_delay="100"/>
+          </command>
+        </command_interface>
+      </action>
+      <action name="RelayOff">
+        <action_argument name="IDNumber" note="0 or 1"/>
+        <execute_on_state_variable_condition name="BridgeReady" test_condition="equal">1</execute_on_state_variable_condition>
+        <command_interface interface="ip">
+          <command response_required="no">
+            <command_string type="character">SET|</command_string>
+            <parameter_list>
+              <parameter parameter_data_type="character" action_argument="IDNumber"/>
+              <parameter parameter_data_type="character">|</parameter>
+              <parameter parameter_data_type="character">off</parameter>
+            </parameter_list>
+            <delay ms_delay="100"/>
+          </command>
+        </command_interface>
+      </action>
+      <action name="SetLightState">
+        <action_argument name="LightNumber" note="0 or 1"/>
+        <action_argument name="LightState" note="on, off or toggle"/>
+        <execute_on_state_variable_condition name="BridgeReady" test_condition="equal">1</execute_on_state_variable_condition>
+        <command_interface interface="ip">
+          <command response_required="no">
+            <command_string type="character">SET|</command_string>
+            <parameter_list>
+              <parameter parameter_data_type="character" action_argument="LightNumber"/>
+              <parameter parameter_data_type="character">|</parameter>
+              <parameter parameter_data_type="character" action_argument="LightState"/>
+            </parameter_list>
+            <delay ms_delay="100"/>
+          </command>
+        </command_interface>
+      </action>
+      <action name="GetStatus">
+        <execute_on_state_variable_condition name="BridgeReady" test_condition="equal">1</execute_on_state_variable_condition>
+        <command_interface interface="ip">
+          <command response_required="no">
+            <command_string type="character">QUERY</command_string>
+            <delay ms_delay="100"/>
+          </command>
+        </command_interface>
+        <execute_on_schedule period_ms="15000"/>
+      </action>
+    </custom_component_actions>
+  </logical_component>
+</component>
+<![CDATA[
+#splitScript
+# Shelly 2PM Gen4 bridge for Savant RPM (launched by m2_script-bridge v2).
+# The Ruby code below is also embedded after </component> in the XML profile.
+require 'digest'
+require 'ipaddr'
+require 'json'
+require 'net/http'
+require 'securerandom'
+require 'timeout'
+require 'uri'
+
+STDOUT.sync = true
+
+class ShellyBridge
+  def initialize
+    @host = nil
+    @password = nil
+    @challenge = nil
+    @nonce_count = 0
+  end
+
+  def send_to_savant(message)
+    STDOUT.print("#{message}\r")
+  end
+
+  def http_get(path)
+    uri = URI("http://#{@host}#{path}")
+    request = Net::HTTP::Get.new(uri.request_uri)
+    request['Authorization'] = digest_header(@challenge, uri.request_uri) if @challenge
+    response = send_request(uri, request)
+
+    if response.code.to_i == 401
+      @challenge = parse_challenge(response['WWW-Authenticate'])
+      @nonce_count = 0
+      request['Authorization'] = digest_header(@challenge, uri.request_uri)
+      response = send_request(uri, request)
+    end
+
+    case response.code.to_i
+    when 200..299 then response.body
+    when 401
+      @challenge = nil
+      raise 'HTTP 401: revise la contrasena de Shelly'
+    when 429 then raise 'HTTP 429: Shelly limito las peticiones'
+    else raise "Shelly HTTP #{response.code}"
+    end
+  end
+
+  def send_request(uri, request)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.open_timeout = 2
+    http.read_timeout = 3
+    http.request(request)
+  end
+
+  def parse_challenge(header)
+    raise 'Shelly no devolvio un desafio Digest' unless header && header =~ /\ADigest\s/i
+
+    fields = {}
+    header.sub(/\ADigest\s+/i, '').scan(/([a-zA-Z][\w-]*)=("(?:\\.|[^"])*"|[^,\s]+)/) do |key, value|
+      fields[key.downcase] = value.start_with?('"') ? value[1...-1].gsub(/\\(["\\])/, '\\1') : value
+    end
+    unless fields['algorithm'].to_s.upcase == 'SHA-256' &&
+           fields['qop'].to_s.split(',').map(&:strip).include?('auth') &&
+           fields['realm'] && fields['nonce']
+      raise 'Digest SHA-256 de Shelly no disponible'
+    end
+    fields
+  end
+
+  def digest_header(challenge, request_uri)
+    realm = challenge.fetch('realm')
+    nonce = challenge.fetch('nonce')
+    @nonce_count += 1
+    nc = format('%08x', @nonce_count)
+    cnonce = SecureRandom.hex(12)
+    ha1 = Digest::SHA256.hexdigest("admin:#{realm}:#{@password}")
+    ha2 = Digest::SHA256.hexdigest("GET:#{request_uri}")
+    result = Digest::SHA256.hexdigest("#{ha1}:#{nonce}:#{nc}:#{cnonce}:auth:#{ha2}")
+
+    # Realm and nonce come from the Shelly HTTP challenge, never from a Savant action.
+    safe_realm = realm.gsub(/["\\\r\n]/) { |c| "\\#{c}" }
+    safe_nonce = nonce.gsub(/["\\\r\n]/) { |c| "\\#{c}" }
+    'Digest username="admin", realm="' + safe_realm + '", nonce="' + safe_nonce +
+      '", uri="' + request_uri + '", algorithm=SHA-256, qop=auth, nc=' + nc +
+      ', cnonce="' + cnonce + '", response="' + result + '"'
+  end
+
+  def channel(id)
+    raise 'Canal invalido: use 0 o 1' unless %w[0 1].include?(id)
+    id
+  end
+
+  def status(id)
+    id = channel(id)
+    body = http_get("/rpc/Switch.GetStatus?id=#{id}")
+    data = JSON.parse(body)
+    output = data.fetch('output')
+    raise 'Estado inesperado del Shelly' unless output == true || output == false
+    send_to_savant("S|#{id}|#{output ? 'true' : 'false'}")
+    output
+  end
+
+  def set(id, desired)
+    id = channel(id)
+    desired = case desired
+              when 'on' then true
+              when 'off' then false
+              when 'toggle' then !status(id)
+              else raise 'Accion invalida: use on, off o toggle'
+              end
+    http_get("/rpc/Switch.Set?id=#{id}&on=#{desired}")
+    status(id) # Switch.Set returns was_on; report the actual output instead.
+  end
+
+  def process(line)
+    command, rest = line.split('|', 2)
+    case command
+    when 'AUTH'
+      host, password = rest.to_s.split('|', 2)
+      raise 'Indique ShellyIP y ShellyPassword en Savant' if host.to_s.empty? || password.to_s.empty?
+      raise 'ShellyIP debe ser IPv4' unless IPAddr.new(host).ipv4?
+      @host = host
+      @password = password
+      @challenge = nil
+      @nonce_count = 0
+      status('0')
+      status('1')
+      send_to_savant('AUTH_OK|true')
+    when 'SET'
+      raise 'Configure la contrasena antes de controlar' unless @host && @password
+      id, desired = rest.to_s.split('|', 2)
+      set(id, desired)
+    when 'QUERY'
+      return unless @host && @password
+      status('0')
+      status('1')
+    else
+      raise 'Comando del profile no reconocido'
+    end
+  end
+
+  def run
+    send_to_savant('READY|1')
+    while (line = STDIN.gets("\r"))
+      begin
+        process(line.sub(/\r\z/, ''))
+      rescue SocketError, SystemCallError, Timeout::Error
+        send_to_savant('ERROR|No hay comunicacion con el Shelly')
+      rescue JSON::ParserError
+        send_to_savant('ERROR|Respuesta JSON invalida del Shelly')
+      rescue StandardError => e
+        # Only our constant messages reach Savant. Never print the password.
+        if e.message.start_with?('HTTP 401:')
+          @host = nil
+          @password = nil
+          send_to_savant('AUTH_OK|false')
+        end
+        send_to_savant("ERROR|#{e.message.gsub(/[\r\n|]/, ' ')}")
+      end
+    end
+  end
+end
+
+ShellyBridge.new.run
+#]]>

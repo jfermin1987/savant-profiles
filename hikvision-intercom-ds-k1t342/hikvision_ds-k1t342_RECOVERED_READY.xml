@@ -1,0 +1,275 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<component xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="racepoint_component_profile.xsd" manufacturer="Hikvision" model="DS-K1T342 Entry + Door" alias="Hikvision DS-K1T342 bridge profile" device_class="Security_camera_fixed" minimum_component_engine_version="9.1" rpm_xml_version="1.7" minimum_compatible_xml_version="1.16">
+    <notes>
+        Hikvision DS-K1T342 via local Python bridge pseudo-coprocessor.
+        This profile intentionally uses the same Door Lock action syntax pattern as the official 2N profile:
+        command response_required on the command node, http_request_type on command_string, Content-Type header, and parameter_list for DoorLockAddress.
+
+        Bridge target:
+        - Host/bridge IP: 127.0.0.1 or 192.168.1.227
+        - Port: 8765
+
+        Important:
+        - Do not point this component to the Hikvision device IP 192.168.1.101.
+        - Point this component to the local bridge.
+        - Camera Recording is intentionally removed.
+        - No scheduled polling to entry/status is used.
+        - State updates are pushed by the bridge using sclibridge writestate.
+
+        Door control paths used by this profile:
+        - UnlockDoorLock: GET api/switch/ctrl?switch=&lt;DoorLockAddress&gt;&amp;action=on
+        - LockDoorLock:   GET api/switch/ctrl?switch=&lt;DoorLockAddress&gt;&amp;action=off
+        The bridge should map switch=1 action=on to real HikConnect door open and action=off to virtual lock.
+    </notes>
+
+    <component_properties>
+        <mjpeg_safe_with_h264>yes</mjpeg_safe_with_h264>
+    </component_properties>
+
+    <control_interfaces preferred="ip">
+        <ip port="80" response_time_length_ms="8000" name_on_component="ETHERNET" protocol="tcp">
+            <response_codes>
+                <rspcode message_name="200" status="success" type="character">200</rspcode>
+            </response_codes>
+        </ip>
+    </control_interfaces>
+
+    <media_interfaces>
+        <data name_on_component="Ethernet">
+            <combined_media>
+                <data_media type="ethernet"/>
+                <control port="80"/>
+            </combined_media>
+        </data>
+        <internal name_on_component="Security Camera">
+            <environmental_media></environmental_media>
+            <resource resource_type="ENV_SECURITYCAMERA_SOURCE"></resource>
+        </internal>
+        <internal name_on_component="Door Entry">
+            <environmental_media></environmental_media>
+            <resource resource_type="ENV_ENTRY_SOURCE" event_types="hasMotion,hasNoise,hasTamper,hasKeyPressed"></resource>
+        </internal>
+        <internal name_on_component="Door Lock">
+            <environmental_media></environmental_media>
+            <resource resource_type="ENV_DOOR_LOCK_SOURCE"></resource>
+        </internal>
+    </media_interfaces>
+
+    <state_variable_list>
+        <state_variable name="BridgeStatus" owning_logical_component="Security_camera" state_center_binding="BridgeStatus" state_center_type="string" receive_updates_from_state_center="yes">starting</state_variable>
+        <state_variable name="EntryRing" owning_logical_component="Security_camera" state_center_binding="EntryRing" state_center_type="boolean" receive_updates_from_state_center="yes">0</state_variable>
+        <state_variable name="EntryRingTimeStamp" owning_logical_component="Security_camera" state_center_binding="EntryRingTimeStamp" state_center_type="string" receive_updates_from_state_center="yes"></state_variable>
+        <state_variable name="OnCall" owning_logical_component="Security_camera" state_center_binding="OnCall" state_center_type="string" receive_updates_from_state_center="yes">0</state_variable>
+        <state_variable name="Answering" owning_logical_component="Security_camera" state_center_binding="Answering" state_center_type="boolean" receive_updates_from_state_center="yes">false</state_variable>
+        <state_variable name="PhoneStatus" owning_logical_component="Security_camera" state_center_binding="PhoneStatus" state_center_type="string" receive_updates_from_state_center="yes">idle</state_variable>
+        <state_variable name="CallSessionId" owning_logical_component="Security_camera" state_center_binding="CallSessionId" state_center_type="string" receive_updates_from_state_center="yes">0</state_variable>
+
+        <state_variable name="DoorLockStatus_1" owning_logical_component="Security_camera" state_center_binding="DoorLockStatus_1" state_center_type="string" receive_updates_from_state_center="yes">Locked</state_variable>
+        <state_variable name="DoorLockStatus_2" owning_logical_component="Security_camera" state_center_binding="DoorLockStatus_2" state_center_type="string" receive_updates_from_state_center="yes"></state_variable>
+        <state_variable name="DoorLockStatus_3" owning_logical_component="Security_camera" state_center_binding="DoorLockStatus_3" state_center_type="string" receive_updates_from_state_center="yes"></state_variable>
+        <state_variable name="DoorLockStatus_4" owning_logical_component="Security_camera" state_center_binding="DoorLockStatus_4" state_center_type="string" receive_updates_from_state_center="yes"></state_variable>
+
+        <state_variable name="relay1" owning_logical_component="Security_camera" state_center_binding="relay1" state_center_type="boolean" receive_updates_from_state_center="yes">0</state_variable>
+        <state_variable name="relay2" owning_logical_component="Security_camera" state_center_binding="relay2" state_center_type="boolean" receive_updates_from_state_center="yes">0</state_variable>
+        <state_variable name="input1" owning_logical_component="Security_camera" state_center_binding="input1" state_center_type="boolean" receive_updates_from_state_center="yes">0</state_variable>
+        <state_variable name="switch_1" owning_logical_component="Security_camera" state_center_binding="switch_1" state_center_type="boolean" receive_updates_from_state_center="yes">0</state_variable>
+        <state_variable name="switch_2" owning_logical_component="Security_camera" state_center_binding="switch_2" state_center_type="boolean" receive_updates_from_state_center="yes">0</state_variable>
+        <state_variable name="switch_3" owning_logical_component="Security_camera" state_center_binding="switch_3" state_center_type="boolean" receive_updates_from_state_center="yes">0</state_variable>
+        <state_variable name="switch_4" owning_logical_component="Security_camera" state_center_binding="switch_4" state_center_type="boolean" receive_updates_from_state_center="yes">0</state_variable>
+
+        <state_variable name="MotionDetected" owning_logical_component="Security_camera" state_center_binding="MotionDetected" state_center_type="boolean" receive_updates_from_state_center="yes">0</state_variable>
+        <state_variable name="NoiseDetected" owning_logical_component="Security_camera" state_center_binding="NoiseDetected" state_center_type="boolean" receive_updates_from_state_center="yes">0</state_variable>
+        <state_variable name="TamperSwitchActivated" owning_logical_component="Security_camera" state_center_binding="TamperSwitchActivated" state_center_type="boolean" receive_updates_from_state_center="yes">0</state_variable>
+        <state_variable name="KeyPressed" owning_logical_component="Security_camera" state_center_binding="KeyPressed" state_center_type="string" receive_updates_from_state_center="yes">0</state_variable>
+        <state_variable name="LastEvent" owning_logical_component="Security_camera" state_center_binding="LastEvent" state_center_type="string" receive_updates_from_state_center="yes"></state_variable>
+        <state_variable name="LastEventTs" owning_logical_component="Security_camera" state_center_binding="LastEventTs" state_center_type="string" receive_updates_from_state_center="yes"></state_variable>
+        <state_variable name="LastError" owning_logical_component="Security_camera" state_center_binding="LastError" state_center_type="string" receive_updates_from_state_center="yes"></state_variable>
+    </state_variable_list>
+
+    <logical_component logical_component_name="Security_camera">
+        <implementation>
+            <internal name_on_component="Security Camera"></internal>
+        </implementation>
+        <implementation>
+            <internal name_on_component="Door Entry"></internal>
+        </implementation>
+        <implementation>
+            <internal name_on_component="Door Lock"></internal>
+        </implementation>
+
+        <image_access>
+            <image_format format="jpg" resolution="default" is_default="no" is_remote_default="no" is_multiview_default="yes" is_remote_multiview_default="yes">/cgi-bin/video.cgi?mode=1&amp;camera=1</image_format>
+            <image_format format="mjpg" resolution="default" is_default="yes" is_remote_default="yes" is_multiview_default="no" is_remote_multiview_default="no">/cgi-bin/video.cgi?camera=1</image_format>
+        </image_access>
+
+        <entry_info>
+            <sip_server sip_domain="127.0.0.1" sip_proxy="127.0.0.1" sip_proxy_port="5060" sip_registrar="127.0.0.1"/>
+        </entry_info>
+
+        <resource_component_actions resource_type="ENV_SECURITYCAMERA_SOURCE">
+            <action name="Preset1">
+                <command_interface interface="ip">
+                    <command response_required="no">
+                        <command_string type="character">GET /status HTTP/1.1&#13;&#10;Host: 192.168.1.227&#13;&#10;Connection: close&#13;&#10;&#13;&#10;</command_string>
+                        <delay ms_delay="200"/>
+                    </command>
+                </command_interface>
+            </action>
+            <action name="Preset2">
+                <command_interface interface="ip">
+                    <command response_required="no">
+                        <command_string type="character">GET /cgi-bin/video.cgi?mode=1&amp;camera=1 HTTP/1.1&#13;&#10;Host: 192.168.1.227&#13;&#10;Connection: close&#13;&#10;&#13;&#10;</command_string>
+                        <delay ms_delay="200"/>
+                    </command>
+                </command_interface>
+            </action>
+        </resource_component_actions>
+
+        <resource_component_actions resource_type="ENV_ENTRY_SOURCE">
+            <action name="AnswerCall">
+                <command_interface interface="ip">
+                    <command response_required="no">
+                        <http_header name="Content-Type">application/json</http_header>
+                        <command_string type="character" http_request_type="POST">call/answer</command_string>
+                        <delay ms_delay="300"/>
+                    </command>
+                </command_interface>
+            </action>
+            <action name="RejectCall">
+                <command_interface interface="ip">
+                    <command response_required="no">
+                        <http_header name="Content-Type">application/json</http_header>
+                        <command_string type="character" http_request_type="POST">call/reject</command_string>
+                        <delay ms_delay="300"/>
+                    </command>
+                </command_interface>
+            </action>
+            <action name="HangupCall">
+                <command_interface interface="ip">
+                    <command response_required="no">
+                        <http_header name="Content-Type">application/json</http_header>
+                        <command_string type="character" http_request_type="POST">call/hangup</command_string>
+                        <delay ms_delay="300"/>
+                    </command>
+                </command_interface>
+            </action>
+            <action name="SwitchControlOn">
+                <action_argument name="switchID"/>
+                <command_interface interface="ip">
+                    <command response_required="no">
+                        <command_string type="character">GET /api/switch/ctrl?switch=</command_string>
+                        <parameter_list>
+                            <parameter parameter_data_type="character" action_argument="switchID"></parameter>
+                            <parameter parameter_data_type="character">&amp;action=on HTTP/1.1&#13;&#10;Host: 192.168.1.227&#13;&#10;Connection: close&#13;&#10;&#13;&#10;</parameter>
+                        </parameter_list>
+                        <delay ms_delay="300"/>
+                    </command>
+                </command_interface>
+            </action>
+            <action name="SwitchControlOff">
+                <action_argument name="switchID"/>
+                <command_interface interface="ip">
+                    <command response_required="no">
+                        <command_string type="character">GET /api/switch/ctrl?switch=</command_string>
+                        <parameter_list>
+                            <parameter parameter_data_type="character" action_argument="switchID"></parameter>
+                            <parameter parameter_data_type="character">&amp;action=off HTTP/1.1&#13;&#10;Host: 192.168.1.227&#13;&#10;Connection: close&#13;&#10;&#13;&#10;</parameter>
+                        </parameter_list>
+                        <delay ms_delay="300"/>
+                    </command>
+                </command_interface>
+            </action>
+        </resource_component_actions>
+
+        <resource_component_actions resource_type="ENV_DOOR_LOCK_SOURCE">
+            <action name="UnlockDoorLock">
+                <action_argument name="DoorLockAddress" note="1"/>
+                <action_argument name="DoorLockAddress2" note="not used"/>
+                <command_interface interface="ip">
+                    <command response_required="no">
+                        <command_string type="character">GET /api/switch/ctrl?switch=</command_string>
+                        <parameter_list>
+                            <parameter parameter_data_type="character" action_argument="DoorLockAddress"></parameter>
+                            <parameter parameter_data_type="character">&amp;action=on HTTP/1.1&#13;&#10;Host: 192.168.1.227&#13;&#10;Connection: close&#13;&#10;&#13;&#10;</parameter>
+                        </parameter_list>
+                        <delay ms_delay="300"/>
+                    </command>
+                </command_interface>
+            </action>
+            <action name="LockDoorLock">
+                <action_argument name="DoorLockAddress" note="1"/>
+                <action_argument name="DoorLockAddress2" note="not used"/>
+                <command_interface interface="ip">
+                    <command response_required="no">
+                        <command_string type="character">GET /api/switch/ctrl?switch=</command_string>
+                        <parameter_list>
+                            <parameter parameter_data_type="character" action_argument="DoorLockAddress"></parameter>
+                            <parameter parameter_data_type="character">&amp;action=off HTTP/1.1&#13;&#10;Host: 192.168.1.227&#13;&#10;Connection: close&#13;&#10;&#13;&#10;</parameter>
+                        </parameter_list>
+                        <delay ms_delay="300"/>
+                    </command>
+                </command_interface>
+            </action>
+            <entity name="Lock" address_components="1">
+                <toggle_button_representation>
+                    <press_action name="UnlockDoorLock"/>
+                    <toggle_action name="LockDoorLock"/>
+                    <osd_press_action name="UnlockDoorLock"/>
+                    <osd_hold_action name="LockDoorLock"/>
+                    <toggleOnUsingState name="DoorLockStatus">
+                        <unique_identifier name="switchID" address_component="1"/>
+                    </toggleOnUsingState>
+                </toggle_button_representation>
+                <query_status_with_action name="GetSwitchStatus" period_ms="0"/>
+            </entity>
+        </resource_component_actions>
+
+        <custom_component_actions>
+            <action name="GetSwitchStatus">
+                <command_interface interface="ip">
+                    <command response_required="no">
+                        <http_header name="Content-Type">application/json</http_header>
+                        <command_string type="character" http_request_type="GET">api/switch/status</command_string>
+                        <delay ms_delay="200"/>
+                    </command>
+                </command_interface>
+            </action>
+            <action name="GetIOStatus">
+                <command_interface interface="ip">
+                    <command response_required="no">
+                        <http_header name="Content-Type">application/json</http_header>
+                        <command_string type="character" http_request_type="GET">api/io/status</command_string>
+                        <delay ms_delay="200"/>
+                    </command>
+                </command_interface>
+            </action>
+            <action name="GetSystemInfo">
+                <command_interface interface="ip">
+                    <command response_required="no">
+                        <http_header name="Content-Type">application/json</http_header>
+                        <command_string type="character" http_request_type="GET">api/status/info</command_string>
+                        <delay ms_delay="200"/>
+                    </command>
+                </command_interface>
+            </action>
+            <action name="DoorOpenDirect">
+                <command_interface interface="ip">
+                    <command response_required="no">
+                        <http_header name="Content-Type">application/json</http_header>
+                        <command_string type="character" http_request_type="POST">door/open</command_string>
+                        <delay ms_delay="500"/>
+                    </command>
+                </command_interface>
+            </action>
+            <action name="DoorLockDirect">
+                <command_interface interface="ip">
+                    <command response_required="no">
+                        <http_header name="Content-Type">application/json</http_header>
+                        <command_string type="character" http_request_type="GET">door/lock</command_string>
+                        <delay ms_delay="200"/>
+                    </command>
+                </command_interface>
+            </action>
+        </custom_component_actions>
+    </logical_component>
+</component>

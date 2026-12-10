@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:noNamespaceSchemaLocation="racepoint_component_profile.xsd" manufacturer="M2"
+  model="script-bridge v2" device_class="Remote_control" minimum_component_engine_version="0"
+  rpm_xml_version="2.15">
+
+  <notes>
+    This is based off of the work of Benumc. "https://github.com/benumc/rubi/blob/main/benumc_script-bridge-rubi.xml"
+  </notes>
+  <control_interfaces preferred="ip">
+    <ip port="25809" response_time_length_ms="1000" protocol="tcp">
+      <send_postfix type="hex">0D0A</send_postfix>
+      <receive_end_condition test_condition="data" type="hex">0A</receive_end_condition>
+    </ip>
+  </control_interfaces>
+  <media_interfaces>
+    <data name_on_component="Ethernet">
+      <combined_media>
+        <data_media type="ethernet"/>
+        <control port="25809"/>
+      </combined_media>
+    </data>
+  </media_interfaces>
+  <state_variable_list>
+  </state_variable_list>
+  <logical_component logical_component_name="Component">
+    <implementation/>
+    <custom_component_actions>
+      <action name="CONNECT">
+        <command_interface interface="ip">
+          <command response_required="no">
+            <command_string type="character"/>
+            <parameter_list>
+              <parameter parameter_data_type="character"><![CDATA[
+require 'socket'
+include Socket::Constants
+
+def send_udp(m)
+  puts "#{m}"
+end
+
+def newserver(ip,p)
+  s = Socket.new(AF_INET, SOCK_STREAM, 0)
+  sockaddr = Socket.sockaddr_in(p, ip)
+  s.setsockopt(:SOCKET, :REUSEADDR, true)
+  s.bind(sockaddr)
+  s.listen(5)
+  return s
+end
+
+@profile_folder = '/Users/RPM/Library/Application Support/RacePointMedia/userConfig.rpmConfig/componentProfiles/'
+@profile_folder = '/home/RPM/GNUstep/Library/ApplicationSupport/RacePointMedia/userConfig.rpmConfig/componentProfiles/' if RUBY_PLATFORM.include? 'linux'
+rs = `pkill -9 m2_script_bridge`
+Process.setproctitle('m2_script_bridge')
+@profile_connection_server = newserver('127.0.0.1',25768) #only accept local connections for security reasons.
+
+def Request(r,addr)
+  select([r])
+  send_udp r
+  if m = r.gets("\r").chomp.match(/cmd:run_script&prg:(?<prg>\w+)(?:&file:(?<fnm>.+?)\.xml)?(?:&options:(?<ops>.+))?/)
+    prg = m[:prg]
+    fl = m[:fnm]
+    ops = " #{m[:ops]}" if m[:ops]
+    fs = "#{@profile_folder}#{fl}.xml"
+    send_udp "Opening #{fs}"
+    `cat "#{fs}" | grep -A50000 splitScript > /tmp/#{fl}` if fl
+    fl = " /tmp/#{fl}" if fl
+    pr = Process.spawn("/usr/bin/ruby#{fl}#{ops}", :in => r, :out => r, :err => [:child, :out])
+    r.close
+    Process.detach pr
+  else
+    r.puts('Incorrect pattern found, looking for cmd:run_script&prg:<script_program>[&file:<name_of_profile_xml>][&options:<options to pass to script>]')
+    r.close
+  end
+rescue => e
+  send_udp e
+  send_udp e.backtrace
+end
+
+loop do
+  begin
+    Thread.start(@profile_connection_server.accept_nonblock) { |r| Request(r[0],r[1]) }
+  rescue IO::WaitReadable, Errno::EINTR
+    IO.select([@profile_connection_server])
+    retry
+  end
+end
+
+#]]>
+
+              </parameter>
+            </parameter_list>
+          </command>
+        </command_interface>
+        <execute_on_schedule period_ms="0"/>
+      </action>
+    </custom_component_actions>
+  </logical_component>
+</component>
